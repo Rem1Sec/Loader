@@ -51,7 +51,7 @@ local statusColors = {
 	Discontinued = Color3.fromRGB(245, 78, 103),
 }
 loader.games = {
-	{ id = 3203685552, name = "BEAR (Alpha)", status = "Supported", icon = "rbxassetid://129894077297837", url = "https://flowauth.net/v1/loaders/bear-alpha.lua" },
+	{ id = 3203685552, name = "BEAR (Alpha)", status = "Supported", icon = "rbxassetid://129894077297837", url = "https://flowauth.net/v1/loaders/bear-alphax.lua" },
 	{ id = 2214661900, name = "Survive In Area 51", status = "Discontinued", icon = "rbxassetid://103668606592732", url = "https://flowauth.net/v1/loaders/SIN51.lua" },
 	{ id = 7239319209, name = "Ohio.", status = "Soon", icon = "rbxassetid://135219069939611", url = "" },
 }
