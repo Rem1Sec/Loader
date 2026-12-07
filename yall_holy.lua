@@ -1,7 +1,39 @@
-local previousLoader = (getgenv and getgenv() or _G).__YallHolyLoader
+-- yall holy loader: in a supported game, load its script straight away;
+-- otherwise download the UI library and show a game picker.
+local env = getgenv and getgenv() or _G
+local previousLoader = env.__YallHolyLoader
 if previousLoader and previousLoader.lib and previousLoader.lib.alive then previousLoader.lib:unload() end
-local preserved = {}
+
+local statusColors = {
+	Supported = Color3.fromRGB(82, 224, 159),
+	Updating = Color3.fromRGB(255, 190, 83),
+	Soon = Color3.fromRGB(255, 190, 83),
+	Discontinued = Color3.fromRGB(245, 78, 103),
+}
+local games = {
+	{ id = 3203685552, name = "BEAR (Alpha)", status = "Supported", icon = "rbxassetid://129894077297837", url = "https://flowauth.net/v1/loaders/bear-alphax.lua" },
+	{ id = 2214661900, name = "Survive In Area 51", status = "Discontinued", icon = "rbxassetid://103668606592732", url = "https://flowauth.net/v1/loaders/SIN51.lua" },
+	{ id = 7239319209, name = "Ohio.", status = "Supported", icon = "rbxassetid://135219069939611", url = "https://flowauth.net/v1/loaders/loaderx.lua" },
+}
+local byId = {}
+for _, entry in ipairs(games) do entry.color = statusColors[entry.status]; byId[entry.id] = entry end
+local current = byId[game.PlaceId]
+
+-- supported game: run its script directly, in a clean environment (no loader UI, no second copy
+-- of the library) - loading the loader's own library first is what made the hub hang on launch.
+if current and current.url and current.url ~= "" then
+	if type(loadstring) ~= "function" then return warn("[yall holy loader] this executor has no loadstring") end
+	local ok, source = pcall(function() return game:HttpGet(current.url) end)
+	if not ok then return warn("[yall holy loader] " .. current.name .. ": " .. tostring(source)) end
+	if type(source) ~= "string" or source:match("^%s*$") then return warn("[yall holy loader] " .. current.name .. ": empty response from Flowauth") end
+	local chunk, compileError = loadstring(source, "=Flowauth / " .. current.name)
+	if not chunk then return warn("[yall holy loader] " .. current.name .. ": " .. tostring(compileError)) end
+	return chunk()
+end
+
+-- otherwise: download the UI library and show the game picker
 local host = (type(gethui) == "function" and gethui()) or game:GetService("CoreGui")
+local preserved = {}
 for _, gui in ipairs(host:GetChildren()) do
 	if gui:IsA("ScreenGui") and gui.Name == "yall_holy_ui" then
 		preserved[#preserved + 1] = gui
@@ -33,31 +65,15 @@ lib._gamedir = lib:rootdir() .. "/Loader"
 lib:setwatermark(false)
 lib:sethotkeys(false)
 
-local env = getgenv and getgenv() or _G
 local loader = {
 	lib = lib,
-	games = {},
+	games = games,
 	loading = false,
 }
 env.__YallHolyLoader = loader
 lib:onunload(function()
 	if env.__YallHolyLoader == loader then env.__YallHolyLoader = nil end
 end)
-
-local statusColors = {
-	Supported = Color3.fromRGB(82, 224, 159),
-	Updating = Color3.fromRGB(255, 190, 83),
-	Soon = Color3.fromRGB(255, 190, 83),
-	Discontinued = Color3.fromRGB(245, 78, 103),
-}
-loader.games = {
-	{ id = 3203685552, name = "BEAR (Alpha)", status = "Supported", icon = "rbxassetid://129894077297837", url = "https://flowauth.net/v1/loaders/bear-alphax.lua" },
-	{ id = 2214661900, name = "Survive In Area 51", status = "Discontinued", icon = "rbxassetid://103668606592732", url = "https://flowauth.net/v1/loaders/SIN51.lua" },
-	{ id = 7239319209, name = "Ohio.", status = "Supported", icon = "rbxassetid://135219069939611", url = "https://flowauth.net/v1/loaders/loaderx.lua" },
-}
-local byId = {}
-for _, entry in ipairs(loader.games) do entry.color = statusColors[entry.status]; byId[entry.id] = entry end
-local current = byId[game.PlaceId]
 
 local function buildLoaderUI()
 	local viewport = workspace.CurrentCamera and workspace.CurrentCamera.ViewportSize or Vector2.new(1024, 768)
@@ -246,30 +262,4 @@ if lib.mobile then lib:openericon("rbxassetid://99293705721130") end
 	end)
 end
 
-if current and current.url ~= "" then
-	loader.loading = true
-	loader.lastError = nil
-	lib:notify({ title = current.name, text = current.status == "Discontinued" and "Launching through Flowauth. Discontinued — no more updates." or "Launching through Flowauth...", icon = "rocket", tone = current.color, life = 4 })
-	task.spawn(function()
-		local entry = current
-		local function directFail(message)
-			loader.loading = false
-			loader.lastError = tostring(message)
-			warn("[yall holy loader] " .. entry.name .. ": " .. tostring(message))
-			if lib.alive then lib:popup({ title = "Launch failed", text = entry.name .. "\n" .. tostring(message), icon = "bug" }) end
-		end
-		if type(loadstring) ~= "function" then directFail("This executor does not support loadstring."); return end
-		local fetched, source = pcall(function() return game:HttpGet(entry.url) end)
-		if not fetched then directFail(source); return end
-		if source:match("^%s*$") then directFail("Flowauth returned an empty response."); return end
-		local compiled, chunk, compileError = pcall(loadstring, source, "=Flowauth / " .. entry.name)
-		if not compiled or not chunk then directFail(compiled and compileError or chunk); return end
-		local success, result = pcall(chunk)
-		loader.loading = false
-		if not success then directFail(result); return end
-		loader.lastLaunch = entry.id
-		if lib.alive then lib:unload() end
-	end)
-else
-	buildLoaderUI()
-end
+buildLoaderUI()
