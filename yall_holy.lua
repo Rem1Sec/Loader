@@ -53,7 +53,7 @@ local statusColors = {
 loader.games = {
 	{ id = 3203685552, name = "BEAR (Alpha)", status = "Supported", icon = "rbxassetid://129894077297837", url = "https://flowauth.net/v1/loaders/bear-alphax.lua" },
 	{ id = 2214661900, name = "Survive In Area 51", status = "Discontinued", icon = "rbxassetid://103668606592732", url = "https://flowauth.net/v1/loaders/SIN51.lua" },
-	{ id = 7239319209, name = "Ohio.", status = "Soon", icon = "rbxassetid://135219069939611", url = "" },
+	{ id = 7239319209, name = "Ohio.", status = "Supported", icon = "rbxassetid://135219069939611", url = "https://flowauth.net/v1/loaders/loaderx.lua" },
 }
 local byId = {}
 for _, entry in ipairs(loader.games) do entry.color = statusColors[entry.status]; byId[entry.id] = entry end
