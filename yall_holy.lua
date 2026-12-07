@@ -1,12 +1,6 @@
 -- yall holy loader: in a supported game, load its script straight away;
 -- otherwise download the UI library and show a game picker.
 local env = getgenv and getgenv() or _G
--- re-entry guard: if this loader (or the game script it launches) ends up calling the loader again
--- within a few seconds, that is a launch loop - stop here instead of spamming re-launches.
-if env.__YallHolyLoaderRan and (os.clock() - env.__YallHolyLoaderRan) < 8 then
-	return warn("[yall holy loader] launch loop detected - stopped. The Flowauth script must be the hub, not this loader.")
-end
-env.__YallHolyLoaderRan = os.clock()
 local previousLoader = env.__YallHolyLoader
 if previousLoader and previousLoader.lib and previousLoader.lib.alive then previousLoader.lib:unload() end
 
