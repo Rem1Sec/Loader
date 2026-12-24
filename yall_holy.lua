@@ -1,5 +1,5 @@
--- yall holy loader: in a supported game, load its script straight away;
--- otherwise download the UI library and show a game picker.
+-- yall holy loader: shows the script picker and, in a supported game, starts its script straight away.
+-- The loader window stays open. Universal scripts work in any game.
 local env = getgenv and getgenv() or _G
 local previousLoader = env.__YallHolyLoader
 if previousLoader and previousLoader.lib and previousLoader.lib.alive then previousLoader.lib:unload() end
@@ -9,29 +9,28 @@ local statusColors = {
 	Updating = Color3.fromRGB(255, 190, 83),
 	Soon = Color3.fromRGB(255, 190, 83),
 	Discontinued = Color3.fromRGB(245, 78, 103),
+	Universal = Color3.fromRGB(150, 170, 255),
 }
 local games = {
 	{ id = 3203685552, name = "BEAR (Alpha)", status = "Supported", icon = "rbxassetid://129894077297837", url = "https://flowauth.net/v1/loaders/bear-alphax.lua" },
 	{ id = 7239319209, name = "Ohio.", status = "Supported", icon = "rbxassetid://135219069939611", url = "https://flowauth.net/v1/loaders/ohio.lua" },
-	{ id = 142823291, name = "Murder Mystery 2", status = "Supported", icon = "rbxassetid://106435624452388", url = "https://flowauth.net/v1/loaders/xmm2.lua" },
+	{ id = 142823291, name = "Murder Mystery 2", status = "Supported", icon = "rbxassetid://71121811939888", url = "https://flowauth.net/v1/loaders/xmm2.lua" },
+	{ id = "cat-animations", name = "Cat Animations", status = "Universal", universal = true, icon = "rbxassetid://83915542949991", url = "https://flowauth.net/v1/loaders/cat-animations.lua" },
 }
 local byId = {}
 for _, entry in ipairs(games) do entry.color = statusColors[entry.status]; byId[entry.id] = entry end
 local current = byId[game.PlaceId]
 
--- supported game: run its script directly, in a clean environment (no loader UI, no second copy
--- of the library) - loading the loader's own library first is what made the hub hang on launch.
-if current and current.url and current.url ~= "" then
-	if type(loadstring) ~= "function" then return warn("[yall holy loader] this executor has no loadstring") end
-	local ok, source = pcall(function() return game:HttpGet(current.url) end)
-	if not ok then return warn("[yall holy loader] " .. current.name .. ": " .. tostring(source)) end
-	if type(source) ~= "string" or source:match("^%s*$") then return warn("[yall holy loader] " .. current.name .. ": empty response from Flowauth") end
-	local chunk, compileError = loadstring(source, "=Flowauth / " .. current.name)
-	if not chunk then return warn("[yall holy loader] " .. current.name .. ": " .. tostring(compileError)) end
-	return chunk()
+-- the card of the game we are in goes first, universal scripts stay last
+if current then
+	table.sort(games, function(a, b)
+		local rankA, rankB = a == current and 0 or (a.universal and 2 or 1), b == current and 0 or (b.universal and 2 or 1)
+		if rankA ~= rankB then return rankA < rankB end
+		return a.name < b.name
+	end)
 end
 
--- otherwise: download the UI library and show the game picker
+-- download the UI library and show the picker
 local host = (type(gethui) == "function" and gethui()) or game:GetService("CoreGui")
 local preserved = {}
 for _, gui in ipairs(host:GetChildren()) do
@@ -83,7 +82,7 @@ local function buildLoaderUI()
 	local side = phone and math.clamp(math.floor(width * 0.30), 110, 150) or math.min(170, math.max(124, math.floor(width * 0.22)))
 	local win = lib:window({ title = "yall holy", bind = "LeftControl", size = Vector2.new(width, height), side = side })
 loader.window = win
-local tab = win:tab({ name = "Loader", icon = "gamepad-2", tip = "all games" })
+local tab = win:tab({ name = "Loader", icon = "gamepad-2", tip = "all scripts" })
 local pg = tab._pg
 pg.left.Size = UDim2.new(1, 0, 1, -44)
 pg.right.Visible = false
@@ -103,6 +102,13 @@ local function fail(entry, message)
 	warn("[yall holy loader] " .. entry.name .. ": " .. tostring(message))
 end
 
+-- a game hub opens in the middle of the screen, so the loader moves to the left edge and stays below it
+local function stepAside()
+	lib.scr.DisplayOrder = 3
+	if phone then return end
+	win.shell.Position = UDim2.new(0, math.floor(width / 2) + 12, 0.5, 0)
+end
+
 local function launch(id)
 	local entry = byId[id]
 	if not entry or not lib.alive or loader.loading then return end
@@ -111,7 +117,10 @@ local function launch(id)
 		return
 	end
 	loader.loading = true
+	loader.token = (loader.token or 0) + 1
+	local token = loader.token
 	loader.lastError = nil
+	if not entry.universal then stepAside() end
 	lib:notify({ title = entry.name, text = entry.status == "Discontinued" and "Launching through Flowauth. Discontinued — no more updates." or "Launching through Flowauth...", icon = "rocket", tone = entry.color, life = 4 })
 	task.spawn(function()
 		if not lib.alive then loader.loading = false; return end
@@ -122,11 +131,13 @@ local function launch(id)
 		if source:match("^%s*$") then fail(entry, "Flowauth returned an empty response."); return end
 		local compiled, chunk, compileError = pcall(loadstring, source, "=Flowauth / " .. entry.name)
 		if not compiled or not chunk then fail(entry, compiled and compileError or chunk); return end
+		-- a game script may keep running inside this call, so the picker is unlocked after a while anyway
+		task.delay(20, function() if token == loader.token then loader.loading = false end end)
 		local success, result = pcall(chunk)
-		loader.loading = false
+		if token == loader.token then loader.loading = false end
 		if not success then fail(entry, result); return end
 		loader.lastLaunch = entry.id
-		if lib.alive then win:toggle(false) end
+		if entry.universal and lib.alive then win:toggle(false) end
 	end)
 end
 loader.launch = launch
@@ -134,8 +145,8 @@ loader.launch = launch
 local items = {}
 for _, entry in ipairs(loader.games) do items[#items + 1] = { Name = entry.name, Value = entry.id, Image = entry.icon } end
 local gallery = tab:gallery({
-	name = "Games", icon = "gamepad-2", side = "left", height = 290, cell = 166, gap = 8,
-	search = true, tools = false, list = items, empty = "No games found.",
+	name = "Scripts", icon = "gamepad-2", side = "left", height = 290, cell = 166, gap = 8,
+	search = true, tools = false, list = items, empty = "No scripts found.",
 	callback = function(id) launch(id) end,
 })
 loader.gallery = gallery
@@ -153,7 +164,7 @@ padding.Parent = grid
 local tools = grid.Parent:FindFirstChildOfClass("Frame")
 local searchBox = tools:FindFirstChildOfClass("TextBox")
 searchBox.Name = "GameSearch"
-searchBox.PlaceholderText = "Search games..."
+searchBox.PlaceholderText = "Search scripts..."
 searchBox.Size = UDim2.fromScale(1, 1)
 loader.searchBox = searchBox
 local empty = grid:FindFirstChildOfClass("TextLabel")
@@ -166,6 +177,22 @@ for _, cell in ipairs(gallery.cells) do
 	local frame = cell.frame
 	frame.Name = "Game_" .. tostring(entry.id)
 	frame.ClipsDescendants = true
+	local shade = Instance.new("Frame")
+	shade.Name = "Shade"
+	shade.Size = UDim2.fromScale(1, 1)
+	shade.BackgroundColor3 = Color3.new(0, 0, 0)
+	shade.BorderSizePixel = 0
+	shade.ZIndex = 9
+	local fade = Instance.new("UIGradient")
+	fade.Rotation = 90
+	fade.Transparency = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 1), NumberSequenceKeypoint.new(0.62, 1),
+		NumberSequenceKeypoint.new(0.8, 0.08), NumberSequenceKeypoint.new(1, 0),
+	})
+	fade.Parent = shade
+	local round = frame:FindFirstChildOfClass("UICorner")
+	if round then round:Clone().Parent = shade end
+	shade.Parent = frame
 	frame:SetAttribute("PlaceId", entry.id)
 	frame:SetAttribute("Status", entry.status)
 	cell.st.Enabled = false
@@ -181,14 +208,16 @@ for _, cell in ipairs(gallery.cells) do
 	for _, child in ipairs(frame:GetChildren()) do
 		if child:IsA("ImageLabel") then
 			child.Name = "GameIcon"
-			child.Size = UDim2.new(1, -8, 1, -54)
-			child.ScaleType = Enum.ScaleType.Fit
+			child.Position = UDim2.new()
+			child.Size = UDim2.fromScale(1, 1)
+			child.ScaleType = Enum.ScaleType.Crop
+			if round then round:Clone().Parent = child end
 		elseif child:IsA("TextLabel") then
-			child.Position = UDim2.new(0, 4, 1, -22)
-			child.Size = UDim2.new(1, -8, 0, 28)
+			child.Position = UDim2.new(0, 4, 1, -18)
+			child.Size = UDim2.new(1, -8, 0, 14)
 			child.TextSize = 11
-			child.TextWrapped = true
-			child.TextColor3 = lib.theme.text
+			child.TextColor3 = Color3.new(1, 1, 1)
+			child.ZIndex = 10
 		end
 	end
 	local badge = Instance.new("TextLabel")
@@ -201,7 +230,7 @@ for _, cell in ipairs(gallery.cells) do
 	badge.TextSize = 10
 	badge.TextColor3 = entry.color
 	badge.Text = entry.status
-	badge.ZIndex = 8
+	badge.ZIndex = 10
 	badge.Parent = frame
 end
 local scale = win.shell:FindFirstChildOfClass("UIScale")
@@ -258,7 +287,8 @@ if lib.mobile then lib:openericon("rbxassetid://99293705721130") end
 
 	task.defer(function()
 		if not lib.alive then return end
-		lib:notify({ title = "Unsupported game", text = current and (current.name .. " is not supported yet (Soon). Choose another game card to launch manually.") or "No script for this game. Choose a game card to launch manually.", icon = "info", tone = statusColors.Soon, life = 8 })
+		if current then launch(current.id); return end
+		lib:notify({ title = "Choose a script", text = "No script for this game. Universal scripts work everywhere.", icon = "info", tone = statusColors.Universal, life = 8 })
 	end)
 end
 
