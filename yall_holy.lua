@@ -14,7 +14,6 @@ local statusColors = {
 local games = {
 	{ id = 3203685552, name = "BEAR (Alpha)", status = "Supported", icon = "rbxassetid://129894077297837", url = "https://flowauth.net/v1/loaders/bear-alphax.lua" },
 	{ id = 7239319209, name = "Ohio.", status = "Supported", icon = "rbxassetid://135219069939611", url = "https://flowauth.net/v1/loaders/ohio.lua" },
-	{ id = 142823291, name = "Murder Mystery 2", status = "Supported", icon = "rbxassetid://71121811939888", url = "https://flowauth.net/v1/loaders/xmm2.lua" },
 	{ id = "cat-animations", name = "Cat Animations", status = "Universal", universal = true, icon = "rbxassetid://83915542949991", url = "https://flowauth.net/v1/loaders/cat-animations.lua" },
 }
 local byId = {}
